@@ -275,7 +275,6 @@
         }
         @keyframes heartBeat { 0%,100% { transform: scale(1); } 15% { transform: scale(1.2); } 30% { transform: scale(1); } 45% { transform: scale(1.15); } 60% { transform: scale(1); } }
 
-        /* ============ FORM ============ */
         .choices { text-align: center; margin-bottom: 20px; }
 
         .choices-heading {
@@ -286,8 +285,6 @@
             margin-bottom: 24px;
             letter-spacing: 0.03em;
         }
-
-        .answer-form { display: inline-block; width: 100%; }
 
         .choice-buttons {
             display: flex;
@@ -348,7 +345,6 @@
         .btn-icon { font-size: 1.1rem; transition: transform 0.4s var(--ease-bounce); }
         .btn-yes:hover .btn-icon { transform: scale(1.2) rotate(-8deg); }
 
-        /* Success state after submission */
         .success-state {
             display: none;
             text-align: center;
@@ -530,34 +526,20 @@
                 <span class="ornament-line right"></span>
             </div>
 
-            <!-- ============ FORM ============ -->
             <section class="choices" aria-label="Your answer">
                 <p class="choices-heading">Choose with your heart</p>
 
-                <form
-                    class="answer-form"
-                    id="answerForm"
-                    action="https://formspree.io/f/xqpqrqqq"
-                    method="POST"
-                >
-                    <!-- Hidden field: tells Formspree where to send and what subject to use -->
-                    <input type="hidden" name="_subject" value="💍 She answered your proposal!">
-                    <!-- Hidden field: reply-to (optional — Formspree will use this) -->
-                    <input type="hidden" name="_replyto" value="yes">
+                <div class="choice-buttons" id="choiceButtons">
+                    <button type="button" class="choice-btn btn-yes" id="yesBtn">
+                        <span class="btn-icon">💍</span>
+                        <span>Yes, I will</span>
+                    </button>
+                    <button type="button" class="choice-btn btn-no" id="noBtn">
+                        <span class="btn-icon">🤍</span>
+                        <span>Not yet</span>
+                    </button>
+                </div>
 
-                    <div class="choice-buttons" id="choiceButtons">
-                        <button type="submit" name="answer" value="YES 💖 She will marry you again!" class="choice-btn btn-yes" id="yesBtn">
-                            <span class="btn-icon">💍</span>
-                            <span>Yes, I will</span>
-                        </button>
-                        <button type="submit" name="answer" value="NOT YET 🤍 She needs more time." class="choice-btn btn-no" id="noBtn">
-                            <span class="btn-icon">🤍</span>
-                            <span>Not yet</span>
-                        </button>
-                    </div>
-                </form>
-
-                <!-- Success message shown after submission -->
                 <div class="success-state" id="successState">
                     <span class="success-icon" id="successIcon">💌</span>
                     <h2 class="success-title" id="successTitle"></h2>
@@ -579,18 +561,24 @@
             'use strict';
 
             /* ============================================================
+               YOUR GOOGLE APPS SCRIPT WEB APP URL
+               ============================================================ */
+            const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzsMRs1ZyUSfNJa5QkCG3Fs_Gt1PTttv_2u_HZVpaqErSxI-G-d3dUObmM1gDxcMqTP/exec';
+
+            /* ============================================================
                DOM REFERENCES
                ============================================================ */
-            const form = document.getElementById('answerForm');
+            const yesBtn = document.getElementById('yesBtn');
+            const noBtn = document.getElementById('noBtn');
             const choiceButtons = document.getElementById('choiceButtons');
             const successState = document.getElementById('successState');
             const successIcon = document.getElementById('successIcon');
             const successTitle = document.getElementById('successTitle');
             const successText = document.getElementById('successText');
-            const yesBtn = document.getElementById('yesBtn');
-            const noBtn = document.getElementById('noBtn');
             const canvas = document.getElementById('confettiCanvas');
             const ctx = canvas.getContext('2d');
+
+            let answerLocked = false;
 
             /* ============================================================
                PETALS
@@ -695,58 +683,81 @@
             }
 
             /* ============================================================
-               FORM SUBMISSION HANDLER
+               SEND ANSWER TO GOOGLE APPS SCRIPT
                ============================================================ */
-            form.addEventListener('submit', function (e) {
-                // Determine which button was clicked
-                const clickedButton = e.submitter;
-                const isYes = clickedButton && clickedButton.value && clickedButton.value.indexOf('YES') === 0;
+            function sendAnswer(choice) {
+                const isYes = choice === 'yes';
+                const answerText = isYes
+                    ? 'YES 💖 She will marry you again!'
+                    : 'NOT YET 🤍 She needs more time.';
 
-                // We show a nice success/response state immediately,
-                // then let the form submit normally to Formspree.
-                // (Formspree will redirect OR send via fetch, so we use fetch below.)
+                // Use a hidden iframe + form POST to avoid CORS issues
+                // Google Apps Script doPost receives form-encoded data easily
+                const iframeName = 'hidden_iframe_' + Date.now();
+                const iframe = document.createElement('iframe');
+                iframe.name = iframeName;
+                iframe.style.display = 'none';
+                document.body.appendChild(iframe);
 
-                e.preventDefault(); // Prevent default page redirect
+                const form = document.createElement('form');
+                form.action = GOOGLE_SCRIPT_URL;
+                form.method = 'POST';
+                form.target = iframeName;
+                form.style.display = 'none';
 
-                // Collect form data
-                const formData = new FormData(form);
+                // Add the answer as a form field
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'answer';
+                input.value = answerText;
+                form.appendChild(input);
 
-                // Show success state right away
-                showResponse(isYes);
-
-                // Send to Formspree using fetch
-                fetch(form.action, {
-                    method: 'POST',
-                    body: formData,
-                    headers: {
-                        'Accept': 'application/json'
-                    }
-                })
-                .then(function (response) {
-                    if (response.ok) {
-                        console.log('%c✅ Formspree: Answer sent to your email!', 'color:#5FA777; font-weight:bold; font-size:14px;');
-                        console.log('Answer:', isYes ? 'YES 💖' : 'NOT YET 🤍');
-                    } else {
-                        console.warn('⚠️ Formspree returned an error:', response.status);
-                    }
-                })
-                .catch(function (error) {
-                    console.error('❌ Formspree request failed:', error);
-                    // Still show the nice state — the user experience matters most
+                // Add timestamp
+                const timeInput = document.createElement('input');
+                timeInput.type = 'hidden';
+                timeInput.name = 'time';
+                timeInput.value = new Date().toLocaleString('en-GB', {
+                    day: '2-digit', month: 'short', year: 'numeric',
+                    hour: '2-digit', minute: '2-digit'
                 });
+                form.appendChild(timeInput);
 
-                // Celebrate if yes
-                if (isYes) celebrate();
-            });
+                document.body.appendChild(form);
+                form.submit();
+
+                // Clean up after 5 seconds
+                setTimeout(() => {
+                    form.remove();
+                    iframe.remove();
+                }, 5000);
+
+                console.log('%c📤 Answer sent to Google Script:', 'color:#C44569; font-weight:bold;', answerText);
+            }
 
             /* ============================================================
-               RESPONSE UI
+               CHOICE HANDLING
                ============================================================ */
+            function handleChoice(choice) {
+                if (answerLocked) return;
+                answerLocked = true;
+
+                // Send to Google Apps Script
+                sendAnswer(choice);
+
+                // Show visual response
+                showResponse(choice === 'yes');
+
+                // Celebrate if yes
+                if (choice === 'yes') {
+                    celebrate();
+                }
+            }
+
             function showResponse(isYes) {
                 // Hide the buttons
                 choiceButtons.style.display = 'none';
 
-                // Show the success/response panel
+                // Show the success panel
                 successState.classList.add('visible');
 
                 if (isYes) {
@@ -769,6 +780,26 @@
                     successText.style.color = 'var(--text-light)';
                 }
             }
+
+            /* ============================================================
+               EVENT LISTENERS
+               ============================================================ */
+            yesBtn.addEventListener('click', function (e) {
+                e.preventDefault();
+                handleChoice('yes');
+            });
+
+            noBtn.addEventListener('click', function (e) {
+                e.preventDefault();
+                handleChoice('no');
+            });
+
+            // Keyboard shortcuts
+            document.addEventListener('keydown', function (e) {
+                if (answerLocked) return;
+                if (e.key === 'y' || e.key === 'Y') handleChoice('yes');
+                else if (e.key === 'n' || e.key === 'N') handleChoice('no');
+            });
 
         })();
     </script>
